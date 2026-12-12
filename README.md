@@ -1,5 +1,7 @@
 # epistemic-gate
 
+[![PyPI](https://img.shields.io/pypi/v/epistemic-gate)](https://pypi.org/project/epistemic-gate/) [![Python](https://img.shields.io/pypi/pyversions/epistemic-gate)](https://pypi.org/project/epistemic-gate/) [![CI](https://github.com/CHML-real/epistemic-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/CHML-real/epistemic-gate/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Epistemic Gate separates the three decisions of screening generated candidates, comparing
 efficiency, and evaluating ontology revisions. Score calibration supports candidate screening.
 
@@ -60,6 +62,17 @@ allocate the overall error budget across groups before testing.
   ontology change, independently check prior predictions within their applicable domain and pass
   a Boolean `preserves_prior` verdict for every candidate. A positive BIC gain alone describes
   aggregate fit versus model complexity. A tie leaves the decision pending.
+
+## Related packages
+
+| Package | Role |
+| --- | --- |
+| [epistemic-space](https://pypi.org/project/epistemic-space/) | shared types: predictive simplex, partition lattice, prompt lattice, five-axis outcome, cost ledger |
+| [kledger](https://pypi.org/project/kledger/) | two-store knowledge ledger with an append-only event log |
+| **epistemic-gate** (this package) | validity gate, efficiency frontier and ontology gate on a MAPIE backend |
+| [duens](https://pypi.org/project/duens/) | dual ensembles, error-correlation estimates and minority hypotheses |
+| [leapsim](https://pypi.org/project/leapsim/) | simulation testbed built on the four packages above |
+| [leapsim-bench](https://github.com/CHML-real/leapsim-bench) | benchmark runs and result files (GitHub only) |
 
 ## Contributors
 
