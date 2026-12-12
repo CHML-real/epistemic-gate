@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-12
+
 ### Fixed
 
 - Keep valid Holm thresholds when other thresholds have zero admitted samples.

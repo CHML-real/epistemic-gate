@@ -15,7 +15,8 @@ Import name: `epigate`.
 ## Install
 
 ```bash
-pip install 'git+https://github.com/CHML-real/epistemic-gate.git'
+pip install epistemic-gate              # import as epigate
+pip install 'epistemic-gate[sklearn]'   # scikit-learn score models
 ```
 
 ## Quick start

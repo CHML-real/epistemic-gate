@@ -15,7 +15,7 @@ from .boundaries import EfficiencyFrontier, FrontierResult, OntologyDecision, On
 from .calibrate import ScoreCalibrator, expected_calibration_error
 from .epistemic import EpistemicGate, GateReport
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 __author__ = "Chaemun Lee"
 
 __all__ = [
