@@ -18,8 +18,8 @@ def _data(n, rng, power=2.0):
 
 @pytest.mark.parametrize("n_cal,min_feasible", [(400, 40), (2000, 95)])
 def test_gate_guarantee_over_100_simulations(n_cal, min_feasible):
-    """Held-out precision falls below 1 - alpha in at most ~(1 - confidence) of draws.
-    Holm over 100 thresholds is conservative: with 400 calibration items about half
+    """Count violations over all calibration draws, including abstentions.
+    Holm over 101 thresholds is conservative: with 400 calibration items about half
     the draws find no valid threshold; with 2000 nearly all do."""
     rng = np.random.default_rng(0)
     alpha, conf, violations, feasible = 0.3, 0.9, 0, 0
@@ -35,7 +35,7 @@ def test_gate_guarantee_over_100_simulations(n_cal, min_feasible):
         if adm.any() and yt[adm].mean() < 1 - alpha:
             violations += 1
     assert feasible >= min_feasible
-    assert violations / feasible <= 0.15     # 0.10 target + binomial slack for 100 draws
+    assert violations <= 15     # 0.10 target + binomial slack for 100 draws
 
 
 def test_gate_infeasible_admits_nothing():
@@ -61,6 +61,50 @@ def test_gate_input_validation():
         EpistemicGate(alpha=0.0)
 
 
+def test_holm_keeps_valid_thresholds_when_other_thresholds_have_no_predictions():
+    scores = np.repeat([0.1, 0.9], [400, 150])
+    correct = np.repeat([0, 1], [400, 150])
+    gate = EpistemicGate()
+    report = gate.calibrate(scores, correct)
+    assert report.feasible
+    assert report.threshold == 0.11
+    assert report.calibration_precision == 1.0
+    assert max(report.valid_thresholds) <= 0.9
+    assert np.array_equal(gate.admit(scores), correct.astype(bool))
+
+
+def test_default_grid_can_select_the_endpoint():
+    scores = np.repeat([0.99, 1.0], [500, 150])
+    report = EpistemicGate().calibrate(scores, np.repeat([0, 1], [500, 150]))
+    assert report.feasible
+    assert report.threshold == 1.0
+
+
+@pytest.mark.parametrize("bad_score", [np.nan, np.inf, -np.inf, -0.1, 1.1])
+def test_gate_rejects_invalid_scores_during_calibration_and_admission(bad_score):
+    gate = EpistemicGate()
+    with pytest.raises(ValueError):
+        gate.calibrate([bad_score, 0.5], [0, 1])
+    assert not gate.calibrate([0.1, 0.5], [0, 0]).feasible
+    with pytest.raises(ValueError):
+        gate.admit([bad_score])
+    assert not gate.admit([0.0, 0.5, 1.0]).any()
+
+
+@pytest.mark.parametrize("labels", [[0.9, 1.9], [np.nan, 1], [0, 2]])
+def test_gate_and_calibrator_reject_nonbinary_labels(labels):
+    with pytest.raises(ValueError, match="binary"):
+        EpistemicGate().calibrate([0.1, 0.9], labels)
+    with pytest.raises(ValueError, match="binary"):
+        ScoreCalibrator().fit([0.1, 0.9], labels)
+
+
+@pytest.mark.parametrize("grid", [[], [np.nan], [1.1], [0.5, 0.5], [[0.5]]])
+def test_gate_rejects_invalid_threshold_grids(grid):
+    with pytest.raises(ValueError):
+        EpistemicGate(grid=grid).calibrate([0.1, 0.9], [0, 1])
+
+
 def test_isotonic_monotone_and_matches_sklearn():
     rng = np.random.default_rng(2)
     raw = rng.normal(size=2000)
@@ -76,13 +120,27 @@ def test_isotonic_monotone_and_matches_sklearn():
 
 def test_calibration_reduces_ece_and_handles_lower_is_better():
     rng = np.random.default_rng(3)
-    s, y = _data(5000, rng, power=3.0)         # raw score overstates correctness
-    before = expected_calibration_error(s, y)
-    p = ScoreCalibrator().fit_transform(s, y)
-    assert expected_calibration_error(p, y) < before / 3
-    ent = 1 - s                                 # entropy-like: lower is better
-    p2 = ScoreCalibrator(higher_is_better=False).fit_transform(ent, y)
+    s, y = _data(5000, rng, power=3.0)
+    test_scores, test_labels = _data(5000, rng, power=3.0)
+    before = expected_calibration_error(test_scores, test_labels)
+    p = ScoreCalibrator().fit(s, y).transform(test_scores)
+    assert expected_calibration_error(p, test_labels) < before / 3
+    p2 = ScoreCalibrator(higher_is_better=False).fit(1 - s, y).transform(1 - test_scores)
     assert np.allclose(p, p2)
+
+
+def test_score_calibration_and_ece_validate_nonfinite_and_empty_inputs():
+    with pytest.raises(ValueError):
+        ScoreCalibrator().fit([np.nan, 0.9], [0, 1])
+    with pytest.raises(ValueError):
+        ScoreCalibrator().fit([0.1, 0.9], [0, 1]).transform([np.inf])
+    for prob, correct, bins in (
+        ([], [], 10), ([np.nan], [1], 10), ([-0.1], [1], 10),
+        ([0.3, 0.4], [1], 10), ([0.3], [2], 10), ([0.3], [1], 0),
+    ):
+        with pytest.raises(ValueError):
+            expected_calibration_error(prob, correct, bins)
+    assert expected_calibration_error([0, 1], [0, 1]) == 0.0
 
 
 def test_frontier_flags_peak_inside_noise():
@@ -94,7 +152,30 @@ def test_frontier_flags_peak_inside_noise():
     r2 = EfficiencyFrontier().evaluate(peaked)
     assert r2.best == 1.0 and r2.interior_peak and r2.distinct_peak
     assert "distinct interior peak" in r2.summary()
-    assert EfficiencyFrontier.efficiency(3, 0) == 0.0
+    for bad_cost in (0, -1, np.nan, np.inf):
+        with pytest.raises(ValueError):
+            EfficiencyFrontier.efficiency(3, bad_cost)
+
+
+def test_frontier_distinguishes_an_interior_peak_from_a_plateau():
+    frontier = EfficiencyFrontier()
+    settings = {0: [0.01] * 4, 1: [0.05] * 4, 2: [0.05] * 4, 3: [0.01] * 4}
+    result = frontier.evaluate(settings)
+    assert result.within_one_se == (1, 2)
+    assert not result.distinct_peak
+    for bad_seeds in ([], [np.nan], [np.inf], [[0.01], [0.02]]):
+        with pytest.raises(ValueError):
+            frontier.evaluate({**settings, 4: bad_seeds})
+    assert not frontier.evaluate({0: [0], 1: [0.05] * 4, 2: [0]}).distinct_peak
+
+
+def test_frontier_compares_only_settings_meeting_the_quality_floor():
+    frontier = EfficiencyFrontier()
+    values = {0: [0.10] * 4, 1: [0.50] * 4}
+    assert frontier.evaluate(values).best == 1
+    comparable = frontier.evaluate(values, quality={0: 0.95, 1: 0.40}, min_quality=0.90)
+    assert comparable.best == 0
+    assert comparable.settings == (0,)
 
 
 def test_ontology_gate_bic_and_argmax_decision():
@@ -113,3 +194,23 @@ def test_ontology_gate_bic_and_argmax_decision():
     assert gate.decide({"noop": cands["noop"]}).candidate is None
     with pytest.raises(ValueError):
         gate.gain(np.zeros(10), np.zeros(9))
+
+
+def test_ontology_requires_finite_evidence_and_abstains_on_ties():
+    gate = OntologyGate()
+    valid = (np.full(10, -0.1), np.full(10, -0.7), 1)
+    invalid = (np.full(10, np.nan), np.zeros(10), 1)
+    for candidates in ({"x": invalid, "y": valid}, {"y": valid, "x": invalid}):
+        with pytest.raises(ValueError, match="finite"):
+            gate.decide(candidates)
+    assert gate.decide({"first": valid, "second": valid}).candidate is None
+
+
+def test_ontology_can_require_preservation_of_prior_validated_predictions():
+    gate = OntologyGate()
+    old = np.full(100, -1.0)
+    candidates = {"regression": (np.full(100, -0.1), old, 1), "preserved": (np.full(100, -0.3), old, 1)}
+    assert gate.decide(candidates).candidate == "regression"
+    decision = gate.decide(candidates, preserves_prior={"regression": False, "preserved": True})
+    assert decision.candidate == "preserved"
+    assert decision.preservation_failed == ("regression",)

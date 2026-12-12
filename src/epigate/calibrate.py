@@ -5,6 +5,7 @@ calibrated probabilities of being correct, by isotonic regression
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from numbers import Integral
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -44,6 +45,8 @@ class ScoreCalibrator:
         y = np.asarray(correct, dtype=float).ravel()
         if s.shape != y.shape or s.size < 2:
             raise ValueError("need at least two (score, correct) pairs of equal length")
+        if not np.isfinite(s).all() or not np.isin(y, (0, 1)).all():
+            raise ValueError("scores must be finite and correct must contain only binary labels 0 and 1")
         if not self.higher_is_better:
             s = -s
         order = np.argsort(s, kind="mergesort")
@@ -59,6 +62,8 @@ class ScoreCalibrator:
         if self.x_.size == 0:
             raise RuntimeError("fit the calibrator first")
         s = np.asarray(score, dtype=float)
+        if not np.isfinite(s).all():
+            raise ValueError("scores must be finite")
         if not self.higher_is_better:
             s = -s
         return np.clip(np.interp(s, self.x_, self.y_), 0.0, 1.0)
@@ -71,6 +76,12 @@ def expected_calibration_error(prob: ArrayLike, correct: ArrayLike, n_bins: int 
     """ECE with equal-width bins."""
     p = np.asarray(prob, dtype=float).ravel()
     y = np.asarray(correct, dtype=float).ravel()
+    if not isinstance(n_bins, Integral) or isinstance(n_bins, bool) or n_bins < 1:
+        raise ValueError("n_bins must be a positive integer")
+    if p.shape != y.shape or p.size == 0:
+        raise ValueError("prob and correct need the same non-zero length")
+    if not np.all(np.isfinite(p) & (p >= 0) & (p <= 1)) or not np.isin(y, (0, 1)).all():
+        raise ValueError("prob must lie in [0, 1] and correct must contain only binary labels 0 and 1")
     bins = np.minimum((p * n_bins).astype(int), n_bins - 1)
     ece = 0.0
     for b in range(n_bins):

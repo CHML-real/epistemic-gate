@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Keep valid Holm thresholds when other thresholds have zero admitted samples.
+- Include threshold 1.0 and reject malformed scores, labels, threshold grids and calibration metrics.
+- Require independent score fitting and risk calibration in the quick start.
+- Reject invalid efficiency inputs and distinguish a unique peak from a plateau.
+- Reject invalid ontology gains and abstain on tied winners.
+
+### Added
+
+- Optional common quality floor for efficiency comparisons and a prior-prediction preservation check for ontology decisions.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added
