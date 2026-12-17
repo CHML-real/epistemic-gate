@@ -8,7 +8,7 @@ version = "0.1.1"
 description = "Three separate boundaries for generative systems: finite-sample validity gate (MAPIE risk control), isotonic score calibration, efficiency frontier with seed uncertainty, BIC ontology gate."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
+license = "LicenseRef-CHML-Restricted"
 license-files = ["LICENSE"]
 authors = [{ name = "Chaemun Lee" }]
 keywords = ["conformal risk control", "learn then test", "selective prediction", "calibration", "hallucination", "llm", "mdl"]
